@@ -1,21 +1,12 @@
 {
-  "name": "magpie-agent-uebox",
-  "version": "0.1.0",
-  "description": "magpie agent plugin: put UEBox (虚幻盒子) on magpie's gateway, so its models, accounts, failover and usage come from magpie",
+  "name": "@magpie-community/agent-uebox",
+  "version": "0.1.2",
+  "description": "UEBox (Unreal Box) as a magpie agent: pick one of magpie's models for it on the Agents page, and UEBox gets magpie as a provider",
   "type": "module",
   "main": "./index.mjs",
-  "files": ["index.mjs", "uebox.agent.js", "lib", "README.md"],
-  "keywords": ["magpie-plugin", "magpie-agent", "uebox", "unreal-box", "unreal-engine"],
+  "files": ["uebox.agent.js", "index.mjs", "lib", "README.md"],
+  "keywords": ["magpie", "magpie-agent", "uebox", "unreal-box", "unreal-engine", "llm-gateway"],
   "license": "MIT",
-  "scripts": {
-    "test": "node --test test/sync.test.mjs"
-  },
-  "magpie": {
-    "name": "UEBox",
-    "summary": {
-      "en": "Run UEBox (Unreal Box) on magpie's models: the Agents row adds magpie as a provider in UEBox.",
-      "zh": "让虚幻盒子（UEBox）使用 magpie 的模型：在 Agent 页打开开关，magpie 就作为一个服务商出现在 UEBox 里。"
-    },
-    "agent": "./uebox.agent.js"
-  }
+  "repository": { "type": "git", "url": "git+https://github.com/magpie-community/plugins.git", "directory": "packages/uebox" },
+  "magpie": { "agent": "./uebox.agent.js" }
 }
