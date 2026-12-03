@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { homedir, tmpdir } from "node:os"
 import { PROVIDER_ID, buildProvider, link_path, merge, sync, uebox_dir } from "./lib/sync.mjs"
@@ -136,7 +136,12 @@ test("the paths are UEBox's and magpie's", () => {
   expect(uebox_dir(env)).toBe(env.UEBOX_USER_DATA)
   // without an override each system's own folder, named unreal-box
   expect(uebox_dir({}).endsWith("unreal-box")).toBe(true)
-  if (process.platform !== "win32") expect(uebox_dir({ XDG_CONFIG_HOME: "/x" }, "linux")).toBe(join("/x", "unreal-box"))
+  // The first assertion names its platform ("linux"), so it holds on every host;
+  // guarding it by host platform made it red on macOS, where uebox_dir resolves
+  // ~/Library/Application Support instead (plugins#1588).
+  expect(uebox_dir({ XDG_CONFIG_HOME: "/x" }, "linux")).toBe(join("/x", "unreal-box"))
+  // link_path takes no platform override and always uses XDG; on Windows join()
+  // yields backslashes, so only compare it where the host paths are POSIX.
   if (process.platform !== "win32") expect(link_path({ XDG_CONFIG_HOME: "/x" })).toBe(join("/x", "magpie", "uebox-link.json"))
 })
 
@@ -302,6 +307,37 @@ test("syncLibrary copies linked skills as real directories so UEBox Dirent.isDir
   expect(syncLibrary({ env: libEnv, log: () => {} }).changed).toBe(true)
   expect(existsSync(copiedSkill)).toBe(false)
   expect(existsSync(join(userSkill, "SKILL.md"))).toBe(true)
+})
+
+// plugins#1764: a skill rewritten to the same size within one tick of the
+// file clock (a jiffy on Linux, where file times come from a coarse clock)
+// kept its size, mtime, ctime and inode, so the stat signature of the sync
+// just before it still matched, and the edit never reached UEBox. Each
+// round makes a sync and then a same-size edit; a round whose edit left the
+// file's times as they were is the case, and must still be copied. A file
+// system with fine times (APFS, or Linux's multigrain times since 6.13)
+// may never give one; WSL2's 6.6 kernel gives one at once.
+test("syncLibrary copies a same-size skill edit made in the same tick as the sync before it (plugins#1764)", () => {
+  const staging = join(dir, "uebox-library")
+  const stagingSkills = join(staging, "skills")
+  const src = join(stagingSkills, "pdf")
+  mkdirSync(src, { recursive: true })
+  const file = join(src, "SKILL.md")
+  const body = (n) => `---\nname: pdf\ndescription: Read PDFs\n---\nBody ${String(n % 10)}\n`
+  const libEnv = { ...env, MAGPIE_UEBOX_LIBRARY: staging }
+  const copied = join(env.UEBOX_USER_DATA, "skills", "pdf", "SKILL.md")
+  let same = 0
+  for (let n = 0; n < 400 && same < 3; n += 2) {
+    writeFileSync(file, body(n), "utf8")
+    syncLibrary({ env: libEnv, log: () => {} })
+    expect(readFileSync(copied, "utf8")).toBe(body(n))
+    const before = statSync(file, { bigint: true })
+    writeFileSync(file, body(n + 1), "utf8")
+    const after = statSync(file, { bigint: true })
+    if (after.mtimeNs === before.mtimeNs && after.ctimeNs === before.ctimeNs) same++
+    expect(syncLibrary({ env: libEnv, log: () => {} }).changed).toBe(true)
+    expect(readFileSync(copied, "utf8")).toBe(body(n + 1))
+  }
 })
 
 test("syncLibrary does nothing when UEBox data folder does not exist", () => {
